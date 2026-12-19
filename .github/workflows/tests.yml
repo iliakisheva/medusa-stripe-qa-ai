@@ -1,0 +1,91 @@
+name: API tests (Medusa + Stripe)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MEDUSA_BACKEND_URL: http://localhost:9000
+      STOREFRONT_COUNTRY: dk
+      MEDUSA_ADMIN_EMAIL: admin@test.local
+      MEDUSA_ADMIN_PASSWORD: ${{ secrets.MEDUSA_ADMIN_PASSWORD || 'supersecret' }}
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: medusa
+          POSTGRES_PASSWORD: medusa
+          POSTGRES_DB: medusa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medusa" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install and seed Medusa backend (app under test)
+        run: bash medusa-env/setup-backend.sh
+
+      - name: Start Medusa backend
+        run: |
+          cd medusa-env/app
+          nohup npm run dev > ../../medusa.log 2>&1 &
+          npx --yes wait-on http://localhost:9000/health --timeout 180000
+
+      - name: Install test dependencies
+        run: npm ci
+
+      - name: Typecheck and lint
+        run: npm run typecheck && npm run lint
+
+      - name: Run API tests
+        run: npm run test:api
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            medusa.log
+          retention-days: 14
+
+      # AI step: only when tests fail on a PR, Claude classifies the failures and comments
+      - name: AI failure triage
+        if: failure() && github.event_name == 'pull_request'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Tests failed in CI for PR #${{ github.event.pull_request.number }}.
+            Follow the instructions in .claude/agents/failure-triager.md.
+            Inputs: test-results/results.json and medusa.log (backend log).
+            Post ONE comment on the PR with `gh pr comment` containing the summary table and,
+            for product bugs, the draft bug reports. Do not modify any file. Mask any secret as ***.
+          claude_args: >-
+            --allowedTools "Read,Grep,Glob,Bash(gh pr comment:*)"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,37 @@
+name: AI test review
+
+on:
+  pull_request:
+    paths:
+      - "tests/**"
+      - "src/**"
+      - "docs/test-plan.md"
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Claude reviews the test changes
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Review PR #${{ github.event.pull_request.number }} as described in
+            .claude/agents/test-reviewer.md, applying CLAUDE.md and .claude/rules/*.
+            Get the diff with: git diff origin/${{ github.base_ref }}...HEAD
+            Post ONE review comment with `gh pr comment` containing the findings and the verdict.
+            Do not modify files. This review is advisory; a human approves the merge.
+          claude_args: >-
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(gh pr comment:*)"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

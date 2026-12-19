@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run typecheck)",
+      "Bash(npm run lint)",
+      "Bash(npm run test:*)",
+      "Bash(npx playwright test:*)",
+      "Bash(npx playwright show-report:*)",
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./medusa-env/app/.env)",
+      "Read(./medusa-env/storefront/.env.local)",
+      "Edit(./medusa-env/app/**)",
+      "Edit(./medusa-env/storefront/**)",
+      "Bash(git push:*)"
+    ]
+  }
+}
