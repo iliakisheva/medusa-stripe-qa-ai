@@ -31,7 +31,7 @@ storefront checkout UI.
 
 | ID | Title | Level | Technique | Priority | Expected result |
 |----|-------|-------|-----------|----------|-----------------|
-| CART-001 | Cart total equals items + shipping + tax | API | Calculation | P1 | subtotal = Σ unit_price×qty; shipping method applied |
+| CART-001 | Cart total equals items + shipping + tax | API | Calculation | P1 | item_subtotal = Σ unit_price×qty; subtotal = item_subtotal + shipping_subtotal; total = subtotal + tax_total |
 | CART-002 | Unknown variant is rejected | API | Negative | P2 | 4xx, no line item |
 | CART-003 | Store API needs a publishable key | API | Negative / security | P2 | 400 without `x-publishable-api-key` |
 | PAY-001 | Successful card payment creates an order | API | Happy path | P1 | PI `requires_capture`; cart completes to order with cart total |

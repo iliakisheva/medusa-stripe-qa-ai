@@ -13,7 +13,12 @@ export interface Cart {
   region_id: string;
   currency_code: string;
   total: number;
+  /** Items + shipping, before tax and discounts (Medusa v2). */
   subtotal: number;
+  /** Items only, before tax and discounts. */
+  item_subtotal: number;
+  /** Shipping only, before tax and discounts. */
+  shipping_subtotal: number;
   shipping_total: number;
   tax_total: number;
   items: LineItem[];
