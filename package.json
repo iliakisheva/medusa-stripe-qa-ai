@@ -9,6 +9,9 @@
     "test:e2e": "playwright test --project=e2e",
     "test:smoke": "playwright test --grep @smoke",
     "report": "playwright show-report",
+    "app:up": "docker compose --env-file .env -f medusa-env/docker-compose.yml --profile app up -d --wait",
+    "app:down": "docker compose -f medusa-env/docker-compose.yml --profile app down",
+    "app:logs": "docker compose -f medusa-env/docker-compose.yml --profile app logs -f medusa",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

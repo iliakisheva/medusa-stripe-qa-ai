@@ -1,4 +1,6 @@
 # Database and cache for the Medusa backend under test.
+# `docker compose up -d` starts only postgres + redis (the native setup uses this).
+# Add `--profile app` to also run the Medusa backend itself in a container (see docker-medusa.sh).
 services:
   postgres:
     image: postgres:16
@@ -14,3 +16,39 @@ services:
   redis:
     image: redis:7
     ports: ["6379:6379"]
+
+  medusa:
+    profiles: ["app"]
+    image: node:22 # same major version as CI (.github/workflows/tests.yml)
+    working_dir: /app
+    command: ["bash", "/env/docker-medusa.sh"]
+    environment:
+      # Real env vars take precedence over medusa-env/app/.env (dotenv never overrides them),
+      # so the container reaches postgres/redis by service name instead of localhost.
+      # sslmode=disable: Medusa turns SSL on for any DB host that isn't localhost/127.0.0.1
+      # (getDefaultDriverOptions in @medusajs/utils load-module-database-config), and this
+      # Postgres has no SSL. Use `sslmode`, not `ssl_mode`: Medusa strips `ssl_mode` from the
+      # URL before the migration connection re-checks it, so only `sslmode` survives (Medusa 2.18).
+      DATABASE_URL: postgres://medusa:medusa@postgres:5432/medusa?sslmode=disable
+      REDIS_URL: redis://redis:6379
+      MEDUSA_ADMIN_EMAIL: ${MEDUSA_ADMIN_EMAIL:-admin@test.local}
+      MEDUSA_ADMIN_PASSWORD: ${MEDUSA_ADMIN_PASSWORD:-supersecret}
+    ports: ["9000:9000"]
+    volumes:
+      - ./app:/app
+      - medusa_node_modules:/app/node_modules
+      - ./docker-medusa.sh:/env/docker-medusa.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 90
+      start_period: 60s
+
+volumes:
+  medusa_node_modules:

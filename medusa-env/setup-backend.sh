@@ -2,7 +2,12 @@
 # Installs and seeds the Medusa backend under test (the external open-source app).
 # Requires: Node 20+, git, Postgres + Redis running (docker compose up -d), and env vars:
 #   STRIPE_SECRET_KEY, MEDUSA_ADMIN_EMAIL, MEDUSA_ADMIN_PASSWORD
+# --prepare-only: clone the app and write its config/.env, then stop. Used before running the
+# backend in Docker (`npm run app:up`), where install/migrate/seed happen in the container.
 set -euo pipefail
+
+PREPARE_ONLY=false
+[ "${1:-}" = "--prepare-only" ] && PREPARE_ONLY=true
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/app"
@@ -29,6 +34,11 @@ COOKIE_SECRET=supersecret
 STRIPE_API_KEY=$STRIPE_SECRET_KEY
 STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-whsec_local}
 EOF
+
+if [ "$PREPARE_ONLY" = true ]; then
+  echo "App prepared. Start it in Docker with: npm run app:up"
+  exit 0
+fi
 
 cd "$APP"
 npm install

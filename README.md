@@ -53,6 +53,12 @@ docker compose -f medusa-env/docker-compose.yml up -d
 bash medusa-env/setup-backend.sh
 (cd medusa-env/app && npm run dev)            # keep running, http://localhost:9000
 
+# 1b. OR run the backend in Docker instead of the three lines above. Use this when native
+#     Node modules can't load on your machine (e.g. Windows with Smart App Control on).
+bash medusa-env/setup-backend.sh --prepare-only
+npm run app:up                                 # installs, seeds and starts Medusa; http://localhost:9000
+#   npm run app:logs / npm run app:down
+
 # 2. Tests
 npm install
 npx playwright install chromium
