@@ -68,6 +68,12 @@ npm run test:api
 bash medusa-env/setup-storefront.sh
 (cd medusa-env/storefront && npm run dev)     # http://localhost:8000
 npm run test:e2e
+
+# 3b. OR run the storefront in Docker (with the backend from 1b running):
+bash medusa-env/setup-storefront.sh --prepare-only
+npm run storefront:up                          # builds and starts it; http://localhost:8000
+npx playwright install chromium
+npm run test:e2e
 ```
 
 ## CI

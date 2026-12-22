@@ -2,7 +2,12 @@
 # Installs the Medusa Next.js Starter storefront (needed only for UI tests).
 # Requires the backend to be running, and env vars:
 #   STRIPE_PUBLISHABLE_KEY (pk_test_...), MEDUSA_ADMIN_EMAIL, MEDUSA_ADMIN_PASSWORD
+# --prepare-only: clone and write .env.local, then stop. Used before running the storefront
+# in Docker (`npm run storefront:up`), where the install happens in the container.
 set -euo pipefail
+
+PREPARE_ONLY=false
+[ "${1:-}" = "--prepare-only" ] && PREPARE_ONLY=true
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SF="$HERE/storefront"
@@ -22,6 +27,11 @@ NEXT_PUBLIC_DEFAULT_REGION=${STOREFRONT_COUNTRY:-dk}
 NEXT_PUBLIC_STRIPE_KEY=$STRIPE_PUBLISHABLE_KEY
 REVALIDATE_SECRET=supersecret
 EOF
+
+if [ "$PREPARE_ONLY" = true ]; then
+  echo "Storefront prepared. Start it in Docker with: npm run storefront:up"
+  exit 0
+fi
 
 cd "$SF"
 npm install

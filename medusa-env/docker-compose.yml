@@ -50,5 +50,35 @@ services:
       retries: 90
       start_period: 60s
 
+  storefront:
+    profiles: ["storefront"]
+    image: node:22
+    working_dir: /storefront
+    command: ["bash", "/env/docker-storefront.sh"]
+    environment:
+      # The starter calls Medusa only from the server side (src/lib/config.ts, src/middleware.ts),
+      # so inside the container it can use the service name. Overrides .env.local's localhost.
+      MEDUSA_BACKEND_URL: http://medusa:9000
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports: ["8000:8000"]
+    volumes:
+      - ./storefront:/storefront
+      - storefront_node_modules:/storefront/node_modules
+      - storefront_next:/storefront/.next
+      - ./docker-storefront.sh:/env/docker-storefront.sh:ro
+    depends_on:
+      medusa:
+        condition: service_healthy
+    healthcheck:
+      # Cookie jar needed: on a first visit the starter's middleware sets a cookie and redirects
+      # to the same URL, so a cookieless curl loops on 307 forever.
+      test: ["CMD-SHELL", "curl -fsL -c /tmp/hc -b /tmp/hc -o /dev/null http://localhost:8000/${STOREFRONT_COUNTRY:-dk} || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 90
+      start_period: 120s
+
 volumes:
   medusa_node_modules:
+  storefront_node_modules:
+  storefront_next:
