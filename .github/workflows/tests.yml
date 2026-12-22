@@ -1,4 +1,4 @@
-name: API tests (Medusa + Stripe)
+name: Tests (Medusa + Stripe)
 
 on:
   push:
@@ -83,6 +83,106 @@ jobs:
             Tests failed in CI for PR #${{ github.event.pull_request.number }}.
             Follow the instructions in .claude/agents/failure-triager.md.
             Inputs: test-results/results.json and medusa.log (backend log).
+            Post ONE comment on the PR with `gh pr comment` containing the summary table and,
+            for product bugs, the draft bug reports. Do not modify any file. Mask any secret as ***.
+          claude_args: >-
+            --allowedTools "Read,Grep,Glob,Bash(gh pr comment:*)"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # UI tests run in their own job, so a broken storefront never hides the API results.
+  # It needs its own backend: jobs run on separate machines.
+  ui-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MEDUSA_BACKEND_URL: http://localhost:9000
+      STOREFRONT_URL: http://localhost:8000
+      STOREFRONT_COUNTRY: dk
+      MEDUSA_ADMIN_EMAIL: admin@test.local
+      MEDUSA_ADMIN_PASSWORD: ${{ secrets.MEDUSA_ADMIN_PASSWORD || 'supersecret' }}
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: medusa
+          POSTGRES_PASSWORD: medusa
+          POSTGRES_DB: medusa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medusa" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install and seed Medusa backend (app under test)
+        run: bash medusa-env/setup-backend.sh
+
+      - name: Start Medusa backend
+        run: |
+          cd medusa-env/app
+          nohup npm run dev > ../../medusa.log 2>&1 &
+          npx --yes wait-on http://localhost:9000/health --timeout 180000
+
+      - name: Install test dependencies and browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Install storefront (app under test)
+        run: bash medusa-env/setup-storefront.sh
+
+      # Production build, as in docker-storefront.sh: `next dev` compiles each page on first visit.
+      - name: Build and start storefront
+        run: |
+          cd medusa-env/storefront
+          npm run build
+          nohup npm run start > ../../storefront.log 2>&1 &
+          # Cookie jar needed: a first visit gets a 307 to the same URL that sets a cookie.
+          for i in $(seq 1 60); do
+            if curl -fsL -c /tmp/sf -b /tmp/sf -o /dev/null "$STOREFRONT_URL/$STOREFRONT_COUNTRY"; then
+              echo "Storefront is up"; exit 0
+            fi
+            sleep 3
+          done
+          echo "Storefront did not start"; tail -50 ../../storefront.log; exit 1
+
+      - name: Run UI tests
+        run: npm run test:e2e
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-ui
+          path: |
+            playwright-report/
+            test-results/
+            medusa.log
+            storefront.log
+          retention-days: 14
+
+      - name: AI failure triage
+        if: failure() && github.event_name == 'pull_request'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            UI tests failed in CI for PR #${{ github.event.pull_request.number }}.
+            Follow the instructions in .claude/agents/failure-triager.md.
+            Inputs: test-results/results.json (screenshots, traces and videos are next to it),
+            medusa.log (backend log) and storefront.log.
             Post ONE comment on the PR with `gh pr comment` containing the summary table and,
             for product bugs, the draft bug reports. Do not modify any file. Mask any secret as ***.
           claude_args: >-

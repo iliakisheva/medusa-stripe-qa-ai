@@ -77,6 +77,8 @@ npm run test:e2e
 ```
 
 ## CI
-Add the repository secrets `STRIPE_SECRET_KEY` (sk_test_...) and `ANTHROPIC_API_KEY`.
-The `tests.yml` workflow installs Medusa, runs the API suite and uploads the HTML report.
-UI tests run locally for now.
+Add the repository secrets `STRIPE_SECRET_KEY` (sk_test_...), `STRIPE_PUBLISHABLE_KEY` (pk_test_...)
+and `ANTHROPIC_API_KEY`.
+The `tests.yml` workflow has two parallel jobs, each with its own Medusa backend:
+`api-tests` runs the API suite, and `ui-tests` also builds the storefront and runs the UI suite
+in Chromium. Each job uploads its HTML report, traces and app logs.
