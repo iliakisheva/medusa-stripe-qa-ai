@@ -57,13 +57,39 @@ export class AdminClient {
     return (await this.ok<{ order: Order }>(res)).order;
   }
 
+  /** Default admin payment fields include captures and refunds (Medusa 2.18 admin payments query-config). */
+  async getPayment(paymentId: string): Promise<Payment> {
+    const res = await this.request.get(`/admin/payments/${paymentId}`, { headers: this.headers });
+    return (await this.ok<{ payment: Payment }>(res)).payment;
+  }
+
+  /**
+   * Orders whose email matches the free-text search `q`; tests pass a unique customer email.
+   * "0 orders" checks depend on `q` searching the email: in Medusa 2.18 `q` searches the order model's
+   * `.searchable()` fields, and `email` is one of them (@medusajs/order dist/models/order.js:50).
+   * It is also proven at runtime: WH-001 (and the WH-002/WH-003 controls) expect exactly one order for the email.
+   */
+  async listOrdersByEmail(email: string): Promise<Order[]> {
+    const res = await this.request.get('/admin/orders', {
+      headers: this.headers,
+      params: { q: email, fields: 'id,email,total,currency_code' },
+    });
+    const { orders } = await this.ok<{ orders: Order[] }>(res);
+    // `q` is a search, not an exact filter, so keep only exact matches
+    return orders.filter((o) => o.email === email);
+  }
+
   async capturePayment(paymentId: string): Promise<Payment> {
     const res = await this.request.post(`/admin/payments/${paymentId}/capture`, { headers: this.headers, data: {} });
     return (await this.ok<{ payment: Payment }>(res)).payment;
   }
 
-  rawRefundPayment(paymentId: string, amount: number): Promise<APIResponse> {
-    return this.request.post(`/admin/payments/${paymentId}/refund`, { headers: this.headers, data: { amount } });
+  /** Without `amount`, Medusa refunds the full payment amount (refundPayment_ in @medusajs/payment 2.18). */
+  rawRefundPayment(paymentId: string, amount?: number): Promise<APIResponse> {
+    return this.request.post(`/admin/payments/${paymentId}/refund`, {
+      headers: this.headers,
+      data: amount === undefined ? {} : { amount },
+    });
   }
 
   async refundPayment(paymentId: string, amount: number): Promise<Payment> {

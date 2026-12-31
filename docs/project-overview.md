@@ -26,6 +26,7 @@ AI (Claude Code) is used as a pair: it drafts plans, tests and reviews; I approv
 | [US-3](user-stories.md#us-3-no-order-without-a-valid-payment) | No order without a valid payment | Store operator |
 | [US-4](user-stories.md#us-4-no-duplicate-orders) | No duplicate orders | Shopper |
 | [US-5](user-stories.md#us-5-capture-and-refund) | Capture and refund reach Stripe | Store operator |
+| [US-6](user-stories.md#us-6-a-paid-cart-always-becomes-an-order) | A paid cart always becomes an order | Store operator |
 
 ## Goals and success criteria
 - Every acceptance criterion of EPIC-1 is covered by at least one automated test.
@@ -40,7 +41,8 @@ AI (Claude Code) is used as a pair: it drafts plans, tests and reviews; I approv
 | User stories with acceptance criteria | [user-stories.md](user-stories.md) |
 | Test plan: scope, risks, approach, environment, tools | [test-plan.md](test-plan.md) |
 | Test cases with steps and expected results | [test-cases.md](test-cases.md) |
-| Automated tests: 15 API + 2 UI (Playwright, TypeScript) | `tests/api`, `tests/e2e` |
+| Automated tests: 32 API + 2 UI runs from 24 test IDs (Playwright, TypeScript) | `tests/api`, `tests/e2e` |
+| Bug reports | [docs/bugs/](bugs/) |
 | One-command local environment (Docker) | `medusa-env/`, README |
 | CI pipeline with AI failure triage | `.github/workflows/tests.yml` |
 | AI-assisted workflow: plan → write → review → triage | [ai-workflow.md](ai-workflow.md), `.claude/` |
@@ -49,7 +51,8 @@ AI (Claude Code) is used as a pair: it drafts plans, tests and reviews; I approv
 | Item | Status |
 |------|--------|
 | Test plan, user stories, test cases | ✅ Done |
-| API tests (15) | ✅ Pass locally and in CI |
+| API tests (32 runs) | ✅ Pass locally; 2 known Medusa bugs marked `test.fail()` |
+| Webhooks, cart changes, capture/refund edge cases | ✅ Added (PAY-007..009, REF-004..007, WH-001..003) |
 | UI tests (2) | ✅ Pass locally and in CI |
 | CI pipeline (GitHub Actions) | ✅ `api-tests` and `ui-tests` green on every push |
 | Local environment in Docker | ✅ Done (works with Windows Smart App Control on) |
@@ -66,7 +69,13 @@ AI (Claude Code) is used as a pair: it drafts plans, tests and reviews; I approv
 
 | 7 | CI secret for the storefront held the wrong value twice (command text, then the secret key); Stripe.js refused it | Environment / process | Secret set from `.env` with a prefix check (`pk_test_`); no key was exposed |
 
-No product bugs found so far: the app behaved correctly in every case investigated.
+| 8 | **Medusa records a 0.01 refund after a full refund that Stripe never made** (Medusa `refunded_total` 20.01 vs Stripe 20.00) | **Product bug, Major** | [Bug report](bugs/REF-006-phantom-refund.md); REF-006 (0.01) marked as known bug |
+| 9 | **Refunding one cent more than captured returns 500 instead of 400** (same root cause: off-by-one in Medusa's over-refund check) | **Product bug, Minor** | [Bug report](bugs/REF-007-over-refund-500.md); REF-007 marked as known bug |
+| 10 | A forged webhook gets HTTP 200 (signature checked asynchronously), while Stripe recommends 400 | Design note (not a bug) | Documented in the test plan; no order is created, so not a defect |
+| 11 | For a signed but unpaid webhook event, Medusa briefly creates an order (~0.25 s) and rolls it back | Design note (not a bug) | WH-003 checks the settled state; by design (order first, payment authorization last) |
+
+Known bugs stay in the suite with their correct assertions, marked `test.fail()` with a link to the
+bug report: CI stays green, and when Medusa fixes a bug the test turns red as a reminder to remove the mark.
 
 ## Next steps
 1. Plan the backlog in [test-plan.md](test-plan.md): Stripe webhooks, cart changed after payment

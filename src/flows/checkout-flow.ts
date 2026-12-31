@@ -36,7 +36,12 @@ export class CheckoutFlow {
   /** Creates the payment collection and a Stripe session (PaymentIntent) for the cart. */
   async startStripePayment(cart: Cart): Promise<StripeCheckout> {
     const created = await this.store.createPaymentCollection(cart.id);
-    const collection = await this.store.initPaymentSession(created.id, PROVIDERS.stripe);
+    return this.startStripeSession(cart, created.id);
+  }
+
+  /** Starts a new Stripe session on an existing payment collection, e.g. after a cart change deleted the old one. */
+  async startStripeSession(cart: Cart, collectionId: string): Promise<StripeCheckout> {
+    const collection = await this.store.initPaymentSession(collectionId, PROVIDERS.stripe);
     const session = collection.payment_sessions.find((s) => s.provider_id === PROVIDERS.stripe);
     expect(session, 'Stripe payment session should be created').toBeDefined();
     expect(session!.data.id, 'Session data should hold a Stripe PaymentIntent id').toMatch(/^pi_/);

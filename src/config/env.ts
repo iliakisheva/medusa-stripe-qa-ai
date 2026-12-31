@@ -26,6 +26,12 @@ export const env = {
     }
     return key;
   },
+  /**
+   * Secret Medusa's Stripe provider uses to verify webhook signatures. Must equal the backend's
+   * STRIPE_WEBHOOK_SECRET; medusa-env/setup-backend.sh defaults it to 'whsec_local'.
+   * Only used to sign fake test events locally, never a real Stripe endpoint secret.
+   */
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? 'whsec_local',
   // Written by global-setup, read by workers
   get publishableKey() {
     return required('MEDUSA_PUBLISHABLE_KEY');
@@ -39,4 +45,12 @@ export const env = {
 export const PROVIDERS = {
   stripe: 'pp_stripe_stripe',
   manual: 'pp_system_default',
+} as const;
+
+/**
+ * Webhook route segment per provider: POST /hooks/payment/<segment>. The payment module prefixes it
+ * with "pp_" to find the provider (getWebhookActionAndData in @medusajs/payment, Medusa 2.18).
+ */
+export const WEBHOOK_PROVIDERS = {
+  stripe: 'stripe_stripe',
 } as const;

@@ -25,6 +25,7 @@ Personas:
 | 4 | The amount and currency sent to Stripe equal the cart total and currency | PAY-002 |
 | 5 | A product variant that doesn't exist cannot be added to the cart | CART-002 |
 | 6 | The store refuses requests that don't carry the store's publishable API key | CART-003 |
+| 7 | When the cart changes after payment has started, the old payment is cancelled and the new payment uses the new total | PAY-007, PAY-008, PAY-009 |
 
 ## US-2 Pay by card and get an order
 **As a** shopper, **I want to** pay with my card and receive an order,
@@ -63,4 +64,18 @@ Personas:
 | 1 | Capturing an authorized payment charges the card in Stripe | REF-001 |
 | 2 | A full refund creates one Stripe refund for the full amount | REF-001 |
 | 3 | A partial refund creates one Stripe refund for exactly the requested amount | REF-002 |
-| 4 | A refund larger than the captured amount is rejected, and nothing is refunded in Stripe | REF-003 |
+| 4 | A refund larger than the captured amount is rejected, and nothing is refunded in Stripe | REF-003, REF-007 |
+| 5 | Capturing twice charges the card only once | REF-004 |
+| 6 | A refund before capture is rejected | REF-005 |
+| 7 | Nothing more can be refunded after a full refund | REF-006 |
+
+## US-6 A paid cart always becomes an order
+**As a** store operator, **I want** Stripe's signed payment events to finish orders whose browser
+checkout broke off, and forged events to be ignored, **so that** a shopper is never charged
+without an order.
+
+| # | Acceptance criterion | Tests |
+|---|----------------------|-------|
+| 1 | A validly signed "payment authorized" event for a paid cart completes it into one order | WH-001 |
+| 2 | An event with a missing, wrong or expired signature, or a changed body, is ignored | WH-002 |
+| 3 | A signed event cannot turn an unpaid payment into an order | WH-003 |

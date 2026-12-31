@@ -52,6 +52,18 @@ export class StoreClient {
     return (await this.ok<{ cart: Cart }>(await this.rawAddLineItem(cartId, variantId, quantity))).cart;
   }
 
+  /**
+   * Changes a line item's quantity. In Medusa 2.18 this runs refresh-payment-collection-for-cart,
+   * which deletes the cart's payment sessions (cancelling their PaymentIntents) when the total changes.
+   */
+  async updateLineItem(cartId: string, lineItemId: string, quantity: number): Promise<Cart> {
+    const res = await this.request.post(`/store/carts/${cartId}/line-items/${lineItemId}`, {
+      headers: this.headers,
+      data: { quantity },
+    });
+    return (await this.ok<{ cart: Cart }>(res)).cart;
+  }
+
   async updateCart(cartId: string, data: Record<string, unknown>): Promise<Cart> {
     const res = await this.request.post(`/store/carts/${cartId}`, { headers: this.headers, data });
     return (await this.ok<{ cart: Cart }>(res)).cart;

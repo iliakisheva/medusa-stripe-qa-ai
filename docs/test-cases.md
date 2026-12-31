@@ -112,6 +112,50 @@ The automated version of each case has the same ID in its Playwright test title.
   2. Complete the same cart again.
 - **Expected:** the second call returns the same order id, or no order. Never a different order.
 
+### PAY-007 Changing quantity after the payment session started cancels the old PaymentIntent
+- **Story:** US-1 · **Level:** API · **Priority:** P1 · **Technique:** state transition / equivalence partitions
+- **Runs 2 times**, once per direction of the change:
+
+  | Variant | Quantity before | Quantity after |
+  |---------|-----------------|----------------|
+  | 1 to 2 (total goes up) | 1 | 2 |
+  | 2 to 1 (total goes down) | 2 | 1 |
+
+- **Preconditions:** cart ready for payment with the variant's "before" quantity; Stripe payment started.
+- **Steps:** change the line item's quantity (`POST /store/carts/:id/line-items/:line_id`).
+- **Expected:**
+  1. Medusa: the line item has the new quantity and the cart total changed.
+  2. Stripe: the old PaymentIntent is `canceled`.
+  3. Medusa: the payment collection amount equals the new cart total, and no Stripe payment
+     session is left on it.
+
+### PAY-008 Cart cannot be completed or charged at the old amount after a change
+- **Story:** US-1 · **Level:** API · **Priority:** P1 · **Technique:** negative / state transition
+- **Runs 2 times**:
+  - **Unconfirmed:** cart ready for payment (quantity 1); Stripe payment started; quantity changed
+    to 2; then confirm the **old** PaymentIntent with `pm_card_visa` (the browser could still hold
+    its client secret); complete the cart.
+  - **Authorized:** cart ready for payment (quantity 1); Stripe payment started; confirmed with
+    `pm_card_visa` (PaymentIntent `requires_capture`); quantity changed to 2; complete the cart.
+- **Expected:**
+  1. Unconfirmed: Stripe rejects the confirmation with `payment_intent_unexpected_state`; the
+     PaymentIntent is `canceled`.
+  2. Authorized: the PaymentIntent is `canceled`, `amount_capturable` = 0 and `amount_received` = 0
+     (the hold is released, nothing was charged).
+  3. Both: completing returns the cart (type `cart`), and no order exists for the customer's email.
+
+### PAY-009 New payment session after a cart change charges the new total
+- **Story:** US-1 · **Level:** API · **Priority:** P1 · **Technique:** calculation
+- **Preconditions:** cart ready for payment (quantity 1); Stripe payment started; quantity changed to 2.
+- **Steps:**
+  1. Start a new Stripe payment session on the same payment collection.
+  2. Confirm the new PaymentIntent with `pm_card_visa`.
+  3. Complete the cart.
+- **Expected:**
+  1. Stripe: a new PaymentIntent id (not the old one); its amount = new cart total in minor
+     units; currency = cart currency; after confirmation status `requires_capture`.
+  2. Medusa: the order total equals the new cart total.
+
 ## Capture and refund
 
 Shared precondition for REF cases: **"paid order"**: PAY-001's steps, then read the order and
@@ -139,6 +183,135 @@ its payment through the Admin API.
   1. Capture the payment.
   2. Ask Medusa to refund the amount + 1.
 - **Expected:** Medusa rejects the request; Stripe has **no** refund.
+
+### REF-004 Capturing twice charges once
+- **Story:** US-5 · **Level:** API · **Priority:** P2 · **Technique:** state transition
+- **Steps:**
+  1. Capture the payment.
+  2. Capture the same payment again.
+- **Expected:**
+  1. Medusa: the second capture also answers 2xx (no-op); the payment has exactly one capture,
+     for the payment amount.
+  2. Stripe: the PaymentIntent is `succeeded` and `amount_received` = payment amount in minor units.
+
+### REF-005 Refund before capture is rejected
+- **Story:** US-5 · **Level:** API · **Priority:** P1 · **Technique:** state transition / negative
+- **Runs 2 times**: refund with the full payment amount, and refund with **no amount** (Medusa
+  then uses the full amount).
+- **Steps:**
+  1. Do not capture. Ask Medusa to refund the payment (variant's amount).
+  2. Capture the payment.
+- **Expected:**
+  1. The refund request fails with a 4xx response.
+  2. Stripe: no refund; the PaymentIntent is still `requires_capture`. Medusa: no refund record.
+  3. The capture still works: the PaymentIntent becomes `succeeded`.
+
+### REF-006 Refund after a full refund is rejected
+- **Story:** US-5 · **Level:** API · **Priority:** P1 · **Technique:** boundary value (1 minor unit after full refund)
+- **Runs 2 times**: second refund of **0.01**, and second refund with **no amount**.
+- **Steps:**
+  1. Capture the payment.
+  2. Refund the full payment amount.
+  3. Ask Medusa for another refund (variant's amount).
+- **Expected:**
+  1. The second refund request fails with a 4xx response.
+  2. Stripe: exactly one refund, for the full amount in minor units.
+  3. Medusa: exactly one refund record, for the full amount.
+
+### REF-007 Smallest over-refund (amount + 0.01) is rejected
+- **Story:** US-5 · **Level:** API · **Priority:** P2 · **Technique:** boundary value (amount + 1 minor unit)
+- **Steps:**
+  1. Capture the payment.
+  2. Ask Medusa to refund the payment amount + 0.01 (one minor unit more than was captured).
+- **Expected:**
+  1. The request fails with a 4xx response.
+  2. Stripe: no refund. Medusa: no refund record.
+
+## Webhooks
+
+Medusa's Stripe webhook is `POST /hooks/payment/stripe_stripe`. Medusa 2.18 queues the event and
+answers 200 **before** checking the signature, then processes it after a 5 s delay. These cases
+therefore check the outcome (order or no order), not the HTTP status.
+
+Shared steps for WH cases:
+- **"Authorized event"**: read the PaymentIntent from Stripe and wrap it as the `data.object` of a
+  `payment_intent.amount_capturable_updated` event (Medusa maps it to "authorized" and completes
+  the linked cart). Its `metadata.session_id`, set by Medusa, links it to the payment session.
+  `payment_intent.succeeded` is not used: it would make Medusa capture the payment.
+- **"Signed"**: sign the exact JSON string the Stripe way (`stripe-signature` header,
+  `stripe.webhooks.generateTestHeaderString`) with the backend's webhook secret
+  (env `STRIPE_WEBHOOK_SECRET`, default `whsec_local`), and send it byte for byte.
+- **Timing bounds**: a valid event must complete the cart within **15 s**; "nothing happens" is
+  checked over **15 s** (three times the processing delay). The two bounds are equal on purpose: a
+  wrongly accepted event would act inside the quiet window. Measured on the Docker backend: a valid
+  event completes the cart 6.0–6.35 s after the hook (6 carts in parallel), so 15 s is about 2.4x that.
+
+These tests are tagged `@slow` (each waits up to 15–30 s) and are not part of `@smoke`.
+
+### WH-001 Signed "authorized" webhook turns a paid, uncompleted cart into an order
+- **Story:** US-6 · **Level:** API · **Priority:** P1 · **Technique:** state transition
+- **Preconditions:** cart ready for payment; Stripe payment started; confirmed with `pm_card_visa`
+  (PaymentIntent `requires_capture`); the cart is **not** completed (the browser stopped here).
+- **Steps:** send a signed authorized event for the PaymentIntent.
+- **Expected:**
+  1. The hook answers 200.
+  2. Within 15 s the cart is completed (`completed_at` set).
+  3. Exactly one order exists for the customer's email; its total equals the cart total, and its
+     payment status becomes `authorized`.
+  4. Stripe: the PaymentIntent is still `requires_capture` (authorized, not captured); its amount
+     equals the order total in minor units and its currency equals the order currency (lowercase).
+
+### WH-002 Webhook with an invalid signature is ignored
+- **Story:** US-6 · **Level:** API · **Priority:** P1 · **Technique:** equivalence partitions / security
+- **Runs 4 times**, once per way the signature check must fail:
+
+  | Variant | How the event is delivered |
+  |---------|----------------------------|
+  | missing signature header | no `stripe-signature` header |
+  | wrong signing secret | signed with a secret that is not the backend's |
+  | body changed after signing | signed correctly, then `amount_capturable` changed in the body |
+  | expired timestamp | signed correctly with a timestamp 10 minutes old (Stripe's tolerance is 5 minutes) |
+
+- **Preconditions:** as WH-001 (paid, uncompleted cart; the confirm result is `requires_capture`).
+- **Steps:**
+  1. Send the authorized event in the variant's forged form.
+  2. Watch the cart for 15 s.
+  3. Control: send a correctly signed authorized event for the same PaymentIntent.
+- **Expected:**
+  1. The hook answers 200 (by design in Medusa 2.18).
+  2. During the whole 15 s the cart stays uncompleted; afterwards no order exists for the email.
+  3. Control: within 15 s the cart is completed and exactly one order exists. This proves the
+     forged event was rejected by the signature check, not lost by a broken webhook pipeline.
+
+### WH-003 Signed "authorized" webhook for an unpaid PaymentIntent creates no order
+- **Story:** US-6 · **Level:** API · **Priority:** P1 · **Technique:** negative / security
+- **Preconditions:** cart ready for payment; Stripe payment started; **not** confirmed
+  (PaymentIntent `requires_payment_method`).
+- **Steps:**
+  1. Send a correctly signed authorized event for the unpaid PaymentIntent; wait 15 s.
+  2. Control: confirm the same PaymentIntent with `pm_card_visa`, then send a correctly signed
+     authorized event for the same cart again.
+- **Expected:**
+  1. The hook answers 200.
+  2. After 15 s (settled state; a transient, rolled-back order is accepted): the cart is not
+     completed; no order exists for the customer's email.
+  3. Stripe: the PaymentIntent is still `requires_payment_method`.
+  4. Control: the confirm result is `requires_capture`; within 15 s the cart is completed and exactly
+     one order exists. This proves the first event was processed and rejected by the failed
+     authorization, not lost by a broken webhook pipeline or a secret mismatch.
+- **Note:** Medusa does try to complete the cart. Its complete-cart workflow creates the order
+  first and authorizes the payment last, so for about 250 ms (around 6 s after the hook) an order
+  and `completed_at` exist, and then the workflow's compensation removes them. The case checks the
+  settled outcome, not every moment.
+- **order.placed for the transient order (verified in the Medusa 2.18 source, not observed at runtime):**
+  it is not delivered to subscribers. complete-cart emits `order.placed` with the workflow's
+  `eventGroupId`, so the event bus only stages it (`event-bus-redis` / `event-bus-local` `emit`).
+  The webhook path runs complete-cart as its own top-level workflow (`complete-cart-after-payment`
+  step, `workflowEngine.run` with no parent context), so the release hook is attached; when the
+  transaction ends FAILED or REVERTED it calls `clearGroupedEvents` instead of `releaseGroupedEvents`
+  (`@medusajs/workflows-sdk` dist/helper/workflow-export.js, `attachOnFinishReleaseEvents`).
+  So no order confirmation should go out for the rolled-back order. Not checked by a test (there is
+  no subscriber to observe).
 
 ## Storefront (UI)
 

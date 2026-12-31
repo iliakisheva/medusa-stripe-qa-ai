@@ -23,6 +23,10 @@ export interface Cart {
   tax_total: number;
   items: LineItem[];
   shipping_methods?: { id: string; shipping_option_id: string; amount: number }[];
+  /** Set once the cart has been turned into an order. */
+  completed_at?: string | null;
+  /** Included by default in Store API cart responses, with its payment sessions (Medusa 2.18 store cart query-config). */
+  payment_collection?: PaymentCollection | null;
 }
 
 export interface PaymentSession {
@@ -58,6 +62,7 @@ export interface Payment {
   amount: number;
   provider_id: string;
   captured_at?: string | null;
+  captures?: { id: string; amount: number }[];
   refunds?: { id: string; amount: number }[];
 }
 

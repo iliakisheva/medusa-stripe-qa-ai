@@ -8,6 +8,7 @@
     "test:api": "playwright test --project=api",
     "test:e2e": "playwright test --project=e2e",
     "test:smoke": "playwright test --grep @smoke",
+    "test:slow": "playwright test --grep @slow",
     "report": "playwright show-report",
     "app:up": "docker compose --env-file .env -f medusa-env/docker-compose.yml --profile app up -d --wait",
     "app:down": "docker compose -f medusa-env/docker-compose.yml --profile app --profile storefront down",
