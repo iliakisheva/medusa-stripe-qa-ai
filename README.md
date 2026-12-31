@@ -13,7 +13,13 @@ checkout through Stripe Elements.
 
 Each payment test checks **both systems**: what Medusa reports and what actually happened in Stripe.
 
-See [docs/test-plan.md](docs/test-plan.md) for scope, risks and the 14 test cases.
+## Documentation
+| Document | Contents |
+|----------|----------|
+| [Project overview](docs/project-overview.md) | Background, epic, goals, deliverables, status and findings |
+| [User stories](docs/user-stories.md) | 5 stories with acceptance criteria, each linked to its tests |
+| [Test plan](docs/test-plan.md) | Scope, risks, approach, environment, tools and databases, the 14 test IDs |
+| [Test cases](docs/test-cases.md) | Preconditions, steps, test data and expected results per test ID |
 
 ## How AI is used
 See [docs/ai-workflow.md](docs/ai-workflow.md). In short:

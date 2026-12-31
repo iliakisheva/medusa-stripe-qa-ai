@@ -1,5 +1,10 @@
 # Test plan: Medusa v2 checkout with Stripe
 
+Related documents: [project overview](project-overview.md) ·
+[user stories](user-stories.md) (what is protected and why) ·
+[test cases](test-cases.md) (steps and expected results per ID) ·
+[AI workflow](ai-workflow.md) · [bug report template](bug-report-template.md).
+
 ## Scope
 **System under test:** Medusa v2 backend (Store + Admin API), the Medusa Next.js Starter
 storefront, and the Stripe payment provider (`pp_stripe_stripe`) in Stripe test mode.
@@ -27,7 +32,36 @@ storefront checkout UI.
 - Techniques: equivalence partitioning (card outcomes), boundary values (refund amounts),
   state transitions (PaymentIntent lifecycle), negative testing (auth, invalid IDs).
 
+## Test environment
+
+### Application under test (external, not modified)
+| Part | What it is | Where it runs |
+|------|------------|---------------|
+| Medusa backend 2.18 | Commerce server: Store API (shop), Admin API (operator), admin panel at `/app` | `localhost:9000`: Docker locally, natively in CI |
+| Medusa Next.js Starter (Next.js 15) | The online shop customers click through | `localhost:8000`: Docker locally, natively in CI |
+| Stripe (test mode) | Payment provider `pp_stripe_stripe`; sandbox "Medusa QA Portfolio" | Stripe's cloud; test keys only |
+
+### Databases
+| Database | Used for | Where it runs |
+|----------|----------|---------------|
+| PostgreSQL 16 | Medusa's main database: products, regions, carts, orders, payments, API keys, admin users. Seeded with Medusa's demo store. | Docker container `postgres` (port 5432) locally; GitHub Actions service in CI |
+| Redis 7 | Medusa's login session store (admin/customer sessions) | Docker container `redis` (port 6379) locally; GitHub Actions service in CI |
+| Stripe (not ours) | PaymentIntents and refunds live on Stripe's side; tests read them through the Stripe API to check both sides | Stripe test mode |
+
+### Test tooling
+| Tool | Role |
+|------|------|
+| Playwright + TypeScript | Test runner for API tests (HTTP) and UI tests (Chromium browser) |
+| Stripe Node SDK (`stripe`) | Confirms PaymentIntents with test payment methods, reads PaymentIntents and refunds |
+| ESLint, `tsc` | Lint and typecheck; must pass before any change is done |
+| dotenv | Loads local settings from `.env` (never committed) |
+| Docker Desktop + WSL 2, Docker Compose | Runs Postgres, Redis, Medusa and the storefront locally (`npm run app:up`, `npm run storefront:up`) |
+| GitHub Actions | CI: jobs `api-tests` and `ui-tests` on every push and pull request |
+| Claude Code | AI agents and commands for plan → write → review → triage (see [AI workflow](ai-workflow.md)) |
+
 ## Test cases
+
+Summary table; full steps are in [test-cases.md](test-cases.md).
 
 | ID | Title | Level | Technique | Priority | Expected result |
 |----|-------|-------|-----------|----------|-----------------|
@@ -44,7 +78,7 @@ storefront checkout UI.
 | REF-002 | Partial refund refunds only the requested amount | API | Boundary (½ amount) | P2 | One Stripe refund for the partial amount |
 | REF-003 | Over-refund is rejected | API | Boundary (amount + 1) | P1 | Request fails; no refund in Stripe |
 | UI-001 | Customer pays with a valid card in the storefront | UI | End-to-end | P1 | Order confirmation page shown |
-| UI-002 | Declined card shows an error in the storefront | UI | Negative | P2 | Error message shown; no confirmation |
+| UI-002 | Declined card shows an error in the storefront | UI | Negative | P2 | "Declined" error message shown; no confirmation |
 
 ## Backlog (next candidates for `/plan-tests`)
 - Webhook: `payment_intent.succeeded` with a valid/invalid signature.
