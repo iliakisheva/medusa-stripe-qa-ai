@@ -1,6 +1,6 @@
-# Draft issue for medusajs/medusa (not posted)
+# Upstream issue for medusajs/medusa: posted as [#18731](https://github.com/medusajs/medusa/issues/18731) on 2026-12-31
 
-Form: "Bug report" (bug_report_v2.yml). Before posting, search the issues again for duplicates.
+Form: "Bug report" (bug_report_v2.yml). Duplicate search repeated before posting: none found.
 Related, already fixed upstream: #18245 / PR #18246 (refund guard allowed one minor unit over the
 captured amount, fixed in v2.25.0). This draft covers only the part that is still in `develop`.
 

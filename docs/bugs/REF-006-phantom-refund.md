@@ -59,6 +59,6 @@ Source: [test plan](../test-plan.md) row REF-006 and [test cases](../test-cases.
   the captured amount is accepted", fixed by PR #18246 (`lt` → `lte` in the three guards), released in
   **v2.25.0**. This store runs 2.18.0 (installed by the medusa-starter-default template), so it still
   has the bug. Not re-reported (duplicate). The swallowed `charge_already_refunded` is still in
-  `develop`; it is mentioned in [upstream-issue-draft.md](upstream-issue-draft.md).
+  `develop`; it is mentioned in [medusajs/medusa#18731](https://github.com/medusajs/medusa/issues/18731).
 - **When to remove `test.fail()`:** after upgrading the app under test to Medusa ≥ 2.25.0, this test
   is expected to pass and will be reported as failing until the mark is removed.
