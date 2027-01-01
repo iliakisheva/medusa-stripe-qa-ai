@@ -6,7 +6,7 @@
 | Severity | Minor |
 | Environment | Same as [REF-006](REF-006-phantom-refund.md): Medusa 2.18.0, @medusajs/payment-stripe 2.18.0 (stripe-node 15.12.0, API 2024-04-10), Docker backend, Stripe test mode, EUR |
 | Found by | Automated test / AI triage (verified by a human: yes, 2026-12-31) |
-| Status | Open. The test is marked `test.fail()` as a known bug until Medusa fixes it |
+| Status | Trigger (off-by-one) fixed upstream in v2.25.0 (medusajs/medusa#18245); the 500 for Stripe-rejected refunds is still in `develop`, see [upstream-issue-draft.md](upstream-issue-draft.md) (not posted). Test marked `test.fail()` |
 
 ## Steps to reproduce
 1. Place an order with a Stripe test card, paying 20.00 EUR.

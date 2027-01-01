@@ -6,7 +6,7 @@
 | Severity | Major |
 | Environment | Medusa 2.18.0 (@medusajs/medusa, payment, core-flows, utils, framework all 2.18.0), @medusajs/payment-stripe 2.18.0 with stripe-node 15.12.0 (default Stripe API version 2024-04-10; the provider sets no `apiVersion`), backend in Docker (node:22, Postgres 16, Redis 7), Stripe test mode, region currency EUR. Test repo commit d6bd992 + local changes |
 | Found by | Automated test / AI triage (verified by a human: yes, 2026-12-31) |
-| Status | Open. The test is marked `test.fail()` as a known bug until Medusa fixes it |
+| Status | Fixed upstream in Medusa v2.25.0 (medusajs/medusa#18245, PR #18246); still present in the 2.18.0 store under test. Test marked `test.fail()` until the store is upgraded |
 
 ## Steps to reproduce
 1. Place an order with a Stripe test card, paying 20.00 EUR (`placePaidOrder`).
@@ -54,5 +54,11 @@ Source: [test plan](../test-plan.md) row REF-006 and [test cases](../test-cases.
 - **Suggested fix.** Compare `captured − refunded − amount < 0` with no tolerance (or round to the
   currency precision first). In the provider, check the charge's `amount_refunded` instead of
   assuming success on `charge_already_refunded`.
-- **Upstream.** Worth reporting to medusajs/medusa: "Refund validation allows over-refunding by one
-  minor unit". Not reported yet; search existing issues first.
+- **Upstream (checked 2026-12-31).** The off-by-one is already known and fixed:
+  [medusajs/medusa#18245](https://github.com/medusajs/medusa/issues/18245) "A refund one minor unit over
+  the captured amount is accepted", fixed by PR #18246 (`lt` → `lte` in the three guards), released in
+  **v2.25.0**. This store runs 2.18.0 (installed by the medusa-starter-default template), so it still
+  has the bug. Not re-reported (duplicate). The swallowed `charge_already_refunded` is still in
+  `develop`; it is mentioned in [upstream-issue-draft.md](upstream-issue-draft.md).
+- **When to remove `test.fail()`:** after upgrading the app under test to Medusa ≥ 2.25.0, this test
+  is expected to pass and will be reported as failing until the mark is removed.
